@@ -1,0 +1,649 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Through the Keyhole</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700&family=Jost:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --void:#07080D; --obsidian:#12141F; --keylight:#9FD8FF;
+    --gilt:#C9A227; --ember:#E5533D; --bone:#E8E4DA;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;overflow:hidden;background:var(--void);color:var(--bone);
+    font-family:'Jost',system-ui,sans-serif;font-weight:300;overscroll-behavior:none}
+  #stage{position:fixed;inset:0}
+  #stage canvas{width:100%!important;height:100%!important}
+  #poseVideo{position:fixed;width:1px;height:1px;opacity:0;pointer-events:none;top:-10px;left:-10px}
+
+  .hud{position:fixed;inset:0;pointer-events:none;z-index:10;
+    display:flex;flex-direction:column;justify-content:space-between;
+    padding:max(20px,env(safe-area-inset-top)) 18px max(18px,env(safe-area-inset-bottom))}
+  .hud > *{pointer-events:auto}
+  .eyebrow{font-family:'Cinzel',serif;font-weight:500;font-size:11px;letter-spacing:.34em;
+    text-transform:uppercase;color:var(--gilt);opacity:.85;text-align:center}
+
+  #scan{position:fixed;inset:0;z-index:9;display:grid;place-content:center;gap:18px;
+    text-align:center;padding:32px;
+    background:radial-gradient(120% 80% at 50% 45%,rgba(7,8,13,.35),rgba(7,8,13,.88));
+    transition:opacity .5s ease}
+  #scan.gone{opacity:0;pointer-events:none}
+  #scan h1{font-family:'Cinzel',serif;font-weight:700;font-size:clamp(22px,7vw,34px);
+    letter-spacing:.05em;margin:0;line-height:1.25}
+  #scan p{margin:0;font-size:15px;line-height:1.6;opacity:.7;max-width:26ch}
+  .reticle{width:76px;height:76px;margin:0 auto;position:relative}
+  .reticle span{position:absolute;width:18px;height:18px;border:1px solid var(--gilt);opacity:.7}
+  .reticle span:nth-child(1){top:0;left:0;border-right:0;border-bottom:0}
+  .reticle span:nth-child(2){top:0;right:0;border-left:0;border-bottom:0}
+  .reticle span:nth-child(3){bottom:0;left:0;border-right:0;border-top:0}
+  .reticle span:nth-child(4){bottom:0;right:0;border-left:0;border-top:0}
+  .reticle::after{content:"";position:absolute;inset:26px;border-radius:50%;
+    background:var(--keylight);opacity:.5;animation:pulse 2.4s ease-in-out infinite}
+  @keyframes pulse{0%,100%{transform:scale(.55);opacity:.25}50%{transform:scale(1);opacity:.6}}
+
+  #tray{display:flex;flex-direction:column;gap:12px;align-items:center;
+    opacity:0;transform:translateY(14px);transition:opacity .45s ease,transform .45s ease}
+  #tray.up{opacity:1;transform:none}
+
+  /* ---- pose selector ---- */
+  #poses{display:flex;gap:7px;justify-content:center;flex-wrap:wrap}
+  .pose{position:relative;display:inline-flex;align-items:center;gap:6px;
+    font-family:'Cinzel',serif;font-size:11px;letter-spacing:.14em;text-transform:uppercase;
+    color:var(--bone);border:1px solid rgba(232,228,218,.22);border-radius:2px;
+    padding:9px 14px;background:rgba(18,20,31,.66);backdrop-filter:blur(9px);
+    cursor:pointer;transition:border-color .25s ease,color .25s ease,background .25s ease}
+  .pose[aria-pressed="true"]{border-color:var(--gilt);color:var(--gilt);
+    background:rgba(18,20,31,.9)}
+  .pose[data-locked="true"]{color:rgba(232,228,218,.42)}
+  .pose[data-locked="true"] .kh{display:block}
+  .pose .kh{display:none;width:8px;height:10px;flex:0 0 auto}
+  .pose .kh path{fill:var(--gilt);opacity:.8}
+  .pose:focus-visible{outline:1px solid var(--keylight);outline-offset:4px}
+
+  /* ---- signature: the keyhole unlock ---- */
+  #unlock{border:0;background:transparent;padding:0;cursor:pointer;
+    display:flex;flex-direction:column;align-items:center;gap:7px}
+  #unlock .glyph{width:44px;height:54px;display:block}
+  #unlock .glyph path{fill:none;stroke:var(--gilt);stroke-width:5;transition:stroke .4s ease}
+  #unlock .fill{fill:var(--keylight);opacity:0;transition:opacity .6s ease}
+  #unlock:hover .glyph path,#unlock:focus-visible .glyph path{stroke:var(--keylight)}
+  #unlock:focus-visible{outline:1px solid var(--keylight);outline-offset:8px}
+  #unlock .label{font-family:'Cinzel',serif;font-size:12px;letter-spacing:.22em;
+    text-transform:uppercase}
+  #unlock .sub{font-size:12px;opacity:.55;margin-top:-3px}
+  #unlock[data-state="open"]{display:none}
+  #unlock[disabled]{opacity:.5;cursor:default}
+
+  #links{display:flex;gap:7px;flex-wrap:wrap;justify-content:center}
+  #links a{display:inline-flex;text-decoration:none;color:var(--bone);font-size:13px;
+    letter-spacing:.05em;padding:8px 14px;border:1px solid rgba(232,228,218,.2);
+    border-radius:2px;background:rgba(18,20,31,.6);backdrop-filter:blur(9px);
+    transition:border-color .25s ease,background .25s ease}
+  #links a:hover,#links a:focus-visible{border-color:var(--gilt);background:rgba(18,20,31,.85)}
+
+  #status{font-size:12px;letter-spacing:.05em;text-align:center;min-height:15px;opacity:.75}
+  #status.err{color:var(--ember);opacity:1}
+
+  @media (prefers-reduced-motion:reduce){
+    *{animation-duration:.01ms!important;transition-duration:.01ms!important}
+  }
+</style>
+</head>
+<body>
+
+<div id="stage"></div>
+
+<!-- one element, all poses. Never visible directly. -->
+<video id="poseVideo" playsinline webkit-playsinline muted preload="auto"></video>
+
+<div id="scan">
+  <div class="reticle"><span></span><span></span><span></span><span></span></div>
+  <h1>Find the Keyhole</h1>
+  <p>Point your camera at the card. Hold steady, then move around it.</p>
+</div>
+
+<div class="hud">
+  <div class="eyebrow">Zoe &middot; Games</div>
+
+  <div id="tray">
+    <div id="status"></div>
+    <nav id="poses" aria-label="Choose a pose"></nav>
+
+    <button id="unlock" data-state="locked">
+      <svg class="glyph" viewBox="0 0 52 64" aria-hidden="true">
+        <path class="fill" d="M26 6a15 15 0 0 1 8.6 27.3L40 58H12l5.4-24.7A15 15 0 0 1 26 6z"/>
+        <path d="M26 6a15 15 0 0 1 8.6 27.3L40 58H12l5.4-24.7A15 15 0 0 1 26 6z"/>
+      </svg>
+      <span class="label">Unlock</span>
+      <span class="sub">Open the rest of the room</span>
+    </button>
+
+    <nav id="links" aria-label="Find me elsewhere"></nav>
+  </div>
+</div>
+
+<script type="importmap">
+{"imports":{
+  "three":"https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.module.js",
+  "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.1/examples/jsm/"
+}}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import {MindARThree} from 'https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-three.prod.js';
+
+/* ═══════════════════════════════════════════════════════════
+   CONFIG
+   ═══════════════════════════════════════════════════════════ */
+const CONFIG = {
+  targetSrc:  './targets.mind',
+
+  // Public file: the free pose only. Safe to ship — it's all anyone gets unpaid.
+  freeVideo:  './pose-free.mp4',
+
+  // Full reel lives in R2 and only arrives via a signed URL after unlock.
+  workerUrl:  'https://YOUR-WORKER.workers.dev',
+  paymentUrl: 'https://buy.stripe.com/YOUR_LINK',
+
+  mode: 'pay',                                    // 'pay' | 'follow'
+  followUrl: 'https://instagram.com/YOURHANDLE',
+
+  // Timecodes within the FULL reel, in seconds.
+  // The free pose must be listed first and must match pose-free.mp4.
+  poses: [
+    {label:'Hello',    start: 0.0, end: 4.0, locked:false},
+    {label:'Lounging', start: 4.0, end: 8.0, locked:true },
+    {label:'Casting',  start: 8.0, end:12.0, locked:true },
+    {label:'Goodbye',  start:12.0, end:16.0, locked:true }
+  ],
+
+  // Painted room panels
+  art: {
+    back:    './art/room-back.png',
+    side:    './art/room-side.png',
+    floor:   './art/room-floor.png',
+    ceiling: './art/room-ceiling.png'
+  },
+
+  // Value-matching multipliers. The side panel came back brighter and bluer
+  // than the back wall; these pull the set into one room. Tune by eye.
+  grade: {
+    back:    0xFFFFFF,
+    side:    0xE8C4CF,
+    floor:   0xDCC9D8,
+    ceiling: 0xEADCE4
+  },
+
+  // TEST MODE — use a still until the reel is shot.
+  // 'video' = pose reel, 'image' = single still filling the back wall.
+  // Note: portrait-clean.png is gitignored. Keep it local for testing; switch
+  // to 'video' before you push, or the hosted page will 404 on it.
+  media: { type:'image', image:'./art/portrait-clean.png' },
+
+  // The printed aperture, measured off card-front.png, in card-width units.
+  // openTo is how far the portal blooms past the print once tracking locks.
+  aperture: { r:0.060, cy:0.088, topHalf:0.020, botHalf:0.034, bottomY:-0.122, openTo:1.85 },
+
+  // Chroma key. Set enabled:false if your footage already has a clean background.
+  key: {
+    enabled:    true,
+    color:      0x00B140,  // sample your actual green with a colour picker
+    similarity: 0.36,      // raise if green survives at the edges
+    smoothness: 0.10,      // raise for softer, more forgiving edges
+    spill:      0.12       // raise to kill green fringing on hair
+  },
+
+  links: [
+    {label:'itch.io',   url:'https://YOURNAME.itch.io'},
+    {label:'Instagram', url:'https://instagram.com/YOURHANDLE'},
+    {label:'Bluesky',   url:'https://bsky.app/profile/YOURHANDLE'},
+    {label:'YouTube',   url:'https://youtube.com/@YOURHANDLE'}
+  ]
+};
+
+/* ═══════════════════════════════════════════════════════════
+   KEYHOLE GEOMETRY
+   ═══════════════════════════════════════════════════════════ */
+function keyholeShape(r, topHalf, botHalf, bottomY, cy){
+  const yJoin = cy - Math.sqrt(r*r - topHalf*topHalf);
+  const s = new THREE.Shape();
+  s.moveTo(topHalf, yJoin);
+  s.absarc(0, cy, r, Math.atan2(yJoin-cy, topHalf), Math.atan2(yJoin-cy, -topHalf), false);
+  s.lineTo(-botHalf, bottomY);
+  s.lineTo( botHalf, bottomY);
+  s.closePath();
+  return s;
+}
+const A    = CONFIG.aperture;
+const KEY  = {r:A.r, top:A.topHalf, bot:A.botHalf, bottomY:A.bottomY, cy:A.cy};
+const hole = keyholeShape(KEY.r, KEY.top, KEY.bot, KEY.bottomY, KEY.cy);
+const wide = keyholeShape(KEY.r*1.10, KEY.top*1.16, KEY.bot*1.13, KEY.bottomY*1.10, KEY.cy);
+
+/* ═══════════════════════════════════════════════════════════
+   SCENE
+   ═══════════════════════════════════════════════════════════ */
+const mindar = new MindARThree({
+  container: document.getElementById('stage'),
+  imageTargetSrc: CONFIG.targetSrc,
+  uiLoading:'no', uiScanning:'no', uiError:'no',
+  filterMinCF: 0.0001, filterBeta: 0.001
+});
+const {renderer, scene, camera} = mindar;
+renderer.setClearAlpha(0);
+
+const anchor = mindar.addAnchor(0);
+const portal = new THREE.Group();
+anchor.group.add(portal);
+
+const STENCIL = 1;
+function insidePortal(mat){
+  mat.stencilWrite = true;
+  mat.stencilRef   = STENCIL;
+  mat.stencilFunc  = THREE.EqualStencilFunc;
+  mat.side         = THREE.DoubleSide;
+  return mat;
+}
+
+const mask = new THREE.Mesh(
+  new THREE.ShapeGeometry(hole, 64),
+  new THREE.MeshBasicMaterial({
+    colorWrite:false, depthWrite:false,
+    stencilWrite:true, stencilRef:STENCIL,
+    stencilFunc:THREE.AlwaysStencilFunc,
+    stencilZPass:THREE.ReplaceStencilOp
+  })
+);
+mask.renderOrder = 1;
+portal.add(mask);
+
+const DEPTH = 0.62, ROOM_W = 0.62, ROOM_H = 0.62;
+const room = new THREE.Group(); room.renderOrder = 2; portal.add(room);
+
+const loader = new THREE.TextureLoader();
+function panel(src, grade, mirror){
+  const mat = insidePortal(new THREE.MeshBasicMaterial({
+    color: new THREE.Color(grade), toneMapped:false
+  }));
+  loader.load(src, t=>{
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.minFilter  = THREE.LinearFilter;
+    t.generateMipmaps = false;
+    if (mirror){ t.wrapS = THREE.RepeatWrapping; t.repeat.x = -1; t.offset.x = 1; }
+    mat.map = t; mat.needsUpdate = true;
+  });
+  return mat;
+}
+function wall(w,h,pos,rot,mat){
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w,h), mat);
+  m.position.set(...pos); m.rotation.set(...rot); m.renderOrder = 2;
+  room.add(m); return m;
+}
+const CY = KEY.cy - 0.05;
+const G  = CONFIG.grade;
+const backWall = wall(ROOM_W, ROOM_H, [0, CY, -DEPTH], [0,0,0],
+                      panel(CONFIG.art.back, G.back, false));
+wall(DEPTH, ROOM_H, [-ROOM_W/2, CY, -DEPTH/2], [0, Math.PI/2, 0],
+     panel(CONFIG.art.side, G.side, false));
+wall(DEPTH, ROOM_H, [ ROOM_W/2, CY, -DEPTH/2], [0,-Math.PI/2, 0],
+     panel(CONFIG.art.side, G.side, true));
+wall(ROOM_W, DEPTH, [0, CY-ROOM_H/2, -DEPTH/2], [-Math.PI/2,0,0],
+     panel(CONFIG.art.floor, G.floor, false));
+wall(ROOM_W, DEPTH, [0, CY+ROOM_H/2, -DEPTH/2], [ Math.PI/2,0,0],
+     panel(CONFIG.art.ceiling, G.ceiling, false));
+
+/* ═══════════════════════════════════════════════════════════
+   VIDEO + CHROMA KEY
+   ═══════════════════════════════════════════════════════════ */
+const IMAGE_MODE = CONFIG.media.type === 'image';
+
+const video = document.getElementById('poseVideo');
+let sourceTex;
+
+if (IMAGE_MODE){
+  // Standing in for the reel. The still already contains its own room, so it
+  // takes over the back wall rather than floating in front of it.
+  sourceTex = loader.load(CONFIG.media.image, t=>{
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.minFilter  = THREE.LinearFilter;
+    t.generateMipmaps = false;
+  });
+  backWall.visible = false;
+}else{
+  video.crossOrigin = 'anonymous';
+  video.loop = true;               // free clip loops natively
+  video.src  = CONFIG.freeVideo;
+  sourceTex = new THREE.VideoTexture(video);
+  sourceTex.minFilter = THREE.LinearFilter;
+  sourceTex.magFilter = THREE.LinearFilter;
+  sourceTex.generateMipmaps = false;
+}
+const videoTex = sourceTex;
+
+const poseMat = insidePortal(new THREE.ShaderMaterial({
+  transparent: true,
+  depthWrite:  false,
+  uniforms: {
+    map:        {value: videoTex},
+    keyColor:   {value: new THREE.Color(CONFIG.key.color)},
+    similarity: {value: CONFIG.key.similarity},
+    smoothness: {value: CONFIG.key.smoothness},
+    spill:      {value: CONFIG.key.spill},
+    keyOn:      {value: (!IMAGE_MODE && CONFIG.key.enabled) ? 1.0 : 0.0},
+    fade:       {value: 1.0}
+  },
+  vertexShader: `
+    varying vec2 vUv;
+    void main(){
+      vUv = uv;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }`,
+  fragmentShader: `
+    uniform sampler2D map;
+    uniform vec3  keyColor;
+    uniform float similarity, smoothness, spill, keyOn, fade;
+    varying vec2 vUv;
+
+    vec2 toUV(vec3 c){
+      return vec2(dot(c, vec3(-0.169, -0.331,  0.500)) + 0.5,
+                  dot(c, vec3( 0.500, -0.419, -0.081)) + 0.5);
+    }
+    vec3 toLinear(vec3 c){
+      return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c));
+    }
+
+    void main(){
+      vec4  tex   = texture2D(map, vUv);
+      vec3  rgb   = tex.rgb;
+      float alpha = 1.0;
+
+      if (keyOn > 0.5){
+        float dist = distance(toUV(rgb), toUV(keyColor));
+        alpha = smoothstep(similarity, similarity + smoothness, dist);
+
+        // despill: pull chroma toward luma wherever the key is weak
+        float luma = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
+        rgb = mix(vec3(luma), rgb, clamp(alpha + spill, 0.0, 1.0));
+      }
+
+      if (alpha < 0.02) discard;
+      gl_FragColor = vec4(toLinear(rgb), alpha * fade);
+    }`
+}));
+
+const poseMesh = IMAGE_MODE
+  ? new THREE.Mesh(new THREE.PlaneGeometry(ROOM_H * 0.67, ROOM_H), poseMat)
+  : new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.45), poseMat);
+poseMesh.position.set(0, CY + (IMAGE_MODE ? 0 : 0.005),
+                      IMAGE_MODE ? -DEPTH * 0.99 : -DEPTH * 0.62);
+poseMesh.renderOrder = 3;
+room.add(poseMesh);
+
+const halo = new THREE.Mesh(
+  new THREE.CircleGeometry(0.24, 48),
+  insidePortal(new THREE.MeshBasicMaterial({
+    color:0x9FD8FF, transparent:true, opacity:0.16,
+    blending:THREE.AdditiveBlending, depthWrite:false
+  }))
+);
+halo.position.set(0, CY + 0.03, -DEPTH * 0.97);
+halo.renderOrder = 2;
+room.add(halo);
+
+const rimShape = wide.clone();
+rimShape.holes.push(new THREE.Path(hole.getPoints(64)));
+const rim = new THREE.Mesh(
+  new THREE.ShapeGeometry(rimShape, 64),
+  new THREE.MeshBasicMaterial({color:0xC9A227, transparent:true, opacity:0.95,
+    side:THREE.DoubleSide, depthWrite:false})
+);
+rim.position.z = 0.001; rim.renderOrder = 5;
+portal.add(rim);
+
+/* ═══════════════════════════════════════════════════════════
+   POSE PLAYBACK
+   Locked   → pose-free.mp4 loops end to end.
+   Unlocked → full reel loads, playback loops inside a timecode window.
+   ═══════════════════════════════════════════════════════════ */
+let unlocked = false;
+let current  = 0;
+let fadeUntil = 0;
+
+const segment = ()=> CONFIG.poses[current];
+
+function selectPose(i){
+  const p = CONFIG.poses[i];
+  if (p.locked && !unlocked){ pulseUnlock(); return; }
+  current = i;
+  fadeUntil = performance.now() + 260;   // brief dip hides the seek
+  if (unlocked) video.currentTime = p.start;
+  paintPoseButtons();
+  if(!IMAGE_MODE) video.play().catch(()=>{});
+}
+
+function holdSegment(){
+  if (IMAGE_MODE || !unlocked) return;                 // free clip handles its own loop
+  const s = segment();
+  if (video.currentTime >= s.end - 0.04 || video.currentTime < s.start - 0.10){
+    video.currentTime = s.start;
+  }
+}
+video.addEventListener('timeupdate', holdSegment);
+
+/* ═══════════════════════════════════════════════════════════
+   UI
+   ═══════════════════════════════════════════════════════════ */
+const scanEl   = document.getElementById('scan');
+const trayEl   = document.getElementById('tray');
+const posesEl  = document.getElementById('poses');
+const unlockEl = document.getElementById('unlock');
+const statusEl = document.getElementById('status');
+const linksEl  = document.getElementById('links');
+
+const KH_PATH = 'M4 0a3 3 0 0 1 1.7 5.5L6.8 10H1.2l1.1-4.5A3 3 0 0 1 4 0z';
+
+function paintPoseButtons(){
+  posesEl.innerHTML = '';
+  CONFIG.poses.forEach((p, i)=>{
+    const b = document.createElement('button');
+    b.className = 'pose';
+    b.type = 'button';
+    b.setAttribute('aria-pressed', String(i === current));
+    b.dataset.locked = String(!!p.locked && !unlocked);
+    b.innerHTML =
+      `<svg class="kh" viewBox="0 0 8 10" aria-hidden="true"><path d="${KH_PATH}"/></svg>` +
+      `<span>${p.label}</span>`;
+    b.addEventListener('click', ()=> selectPose(i));
+    posesEl.appendChild(b);
+  });
+}
+paintPoseButtons();
+if (IMAGE_MODE){ posesEl.style.display='none'; }
+
+CONFIG.links.forEach(l=>{
+  const a = document.createElement('a');
+  a.href = l.url; a.target = '_blank'; a.rel = 'noopener';
+  a.textContent = l.label;
+  linksEl.appendChild(a);
+});
+
+if (CONFIG.mode === 'follow'){
+  unlockEl.querySelector('.label').textContent = 'Follow to open';
+  unlockEl.querySelector('.sub').textContent   = 'One tap, then come back';
+}
+
+function say(msg, isError){
+  statusEl.textContent = msg || '';
+  statusEl.classList.toggle('err', !!isError);
+}
+function pulseUnlock(){
+  say(CONFIG.mode === 'follow' ? 'Follow to open this one' : 'Locked — tap the keyhole');
+  unlockEl.animate(
+    [{transform:'scale(1)'},{transform:'scale(1.12)'},{transform:'scale(1)'}],
+    {duration:420, easing:'ease-out'}
+  );
+}
+
+let found = false, t0 = null;
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+anchor.onTargetFound = ()=>{
+  found = true; t0 = performance.now();
+  scanEl.classList.add('gone');
+  trayEl.classList.add('up');
+  if(!IMAGE_MODE) video.play().catch(()=>{});
+};
+anchor.onTargetLost = ()=>{
+  found = false;
+  trayEl.classList.remove('up');
+  scanEl.classList.remove('gone');
+};
+
+// iOS will not start a video without a real gesture
+document.addEventListener('pointerdown', ()=> video.play().catch(()=>{}), {once:true});
+
+/* ═══════════════════════════════════════════════════════════
+   UNLOCK
+   ═══════════════════════════════════════════════════════════ */
+function openFullReel(url){
+  return new Promise((res, rej)=>{
+    const onReady = ()=>{
+      video.removeEventListener('loadeddata', onReady);
+      unlocked   = true;
+      video.loop = false;                       // segment logic takes over
+      unlockEl.dataset.state = 'open';
+      video.currentTime = segment().start;
+      if(!IMAGE_MODE) video.play().catch(()=>{});
+      paintPoseButtons();
+      say('');
+      res();
+    };
+    video.addEventListener('loadeddata', onReady);
+    video.addEventListener('error', rej, {once:true});
+    video.src = url;
+    video.load();
+  });
+}
+
+async function redeem(sessionId){
+  say('Checking…');
+  try{
+    const r = await fetch(`${CONFIG.workerUrl}/redeem`, {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({session_id: sessionId})
+    });
+    if(!r.ok) throw new Error(await r.text());
+    const {url} = await r.json();
+    await openFullReel(url);
+  }catch(e){
+    say("That didn't go through. Tap to try again.", true);
+    unlockEl.disabled = false;
+  }
+}
+
+unlockEl.addEventListener('click', ()=>{
+  if (unlocked) return;
+  if (CONFIG.mode === 'follow'){
+    window.open(CONFIG.followUrl, '_blank', 'noopener');
+    say('Welcome back — opening…');
+    setTimeout(()=> redeem('follow'), 900);
+  }else{
+    const back = encodeURIComponent(location.origin + location.pathname);
+    location.href = `${CONFIG.paymentUrl}?success_url=${back}`;
+  }
+});
+
+const params = new URLSearchParams(location.search);
+if (params.get('session_id')){
+  unlockEl.disabled = true;
+  redeem(params.get('session_id'));
+  history.replaceState({}, '', location.pathname);
+}
+
+/* ═══════════════════════════════════════════════════════════
+   RUN
+   ═══════════════════════════════════════════════════════════ */
+function diagnose(err){
+  const ua = navigator.userAgent;
+  const inApp = /FBAN|FBAV|Instagram|Line|Twitter|WebView|; wv\)/.test(ua);
+
+  if (!window.isSecureContext || location.protocol === 'file:'){
+    return ['Needs a web address',
+      'Cameras only work over https. Open this page from its hosted URL rather than as a downloaded file.'];
+  }
+  if (err && err.name === 'NotAllowedError'){
+    return inApp
+      ? ['Open in your browser',
+         'This in-app browser will not share the camera. Use the menu to open the page in Chrome or Safari.']
+      : ['Camera blocked',
+         'Allow camera access for this site, then reload.'];
+  }
+  if (err && (err.name === 'NotFoundError' || err.name === 'OverconstrainedError')){
+    return ['No camera found', 'This device has no camera the page can use.'];
+  }
+  if (err && err.name === 'NotReadableError'){
+    return ['Camera in use', 'Another app is holding the camera. Close it and reload.'];
+  }
+  return ['Could not start', (err && err.message) || 'Something went wrong starting the camera.'];
+}
+
+function fail(err){
+  const [title, detail] = diagnose(err);
+  scanEl.classList.remove('gone');
+  scanEl.querySelector('h1').textContent = title;
+  scanEl.querySelector('p').textContent  = detail;
+  console.error('[keyhole]', err);
+}
+
+(async ()=>{
+  // fail fast and clearly rather than letting MindAR throw from its own loop
+  if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia){
+    fail(new Error('insecure context'));
+    return;
+  }
+
+  // missing tracker is the most common setup mistake; name it plainly
+  try{
+    const probe = await fetch(CONFIG.targetSrc, {method:'HEAD'});
+    if (!probe.ok) throw new Error('404');
+  }catch{
+    scanEl.classList.remove('gone');
+    scanEl.querySelector('h1').textContent = 'No tracker yet';
+    scanEl.querySelector('p').textContent =
+      'targets.mind is missing. Compile it from the card art and put it in the repo root.';
+    return;
+  }
+  try{
+    await mindar.start();
+    renderer.setAnimationLoop(()=>{
+      const now = performance.now();
+
+      if (found && t0 !== null){
+        const k = reduced ? 1 : Math.min(1, (now - t0) / 700);
+        const e = 1 - Math.pow(1 - k, 3);
+        // the printed keyhole is small; the portal blooms past it on lock
+        const grow = 1 + (A.openTo - 1) * e;
+        mask.scale.setScalar(grow);
+        rim.scale.setScalar(grow * (0.94 + 0.06 * e));
+        rim.material.opacity  = 0.95 * e;
+        halo.material.opacity = 0.16 * e;
+      }
+
+      // dip the pose plane across a switch so the seek isn't visible
+      poseMat.uniforms.fade.value = now < fadeUntil
+        ? Math.abs((now - fadeUntil + 260) / 130 - 1)
+        : 1.0;
+
+      renderer.render(scene, camera);
+    });
+  }catch(e){
+    fail(e);
+  }
+})();
+</script>
+</body>
+</html>
