@@ -1,0 +1,117 @@
+# Every tunable in the rig. Delete any line to fall back to the default in
+# pfx/config.py. Values are read at startup, so restart after editing.
+#
+# The keys you will actually touch on a first night are marked TUNE.
+
+[camera]
+index = 0
+width = 640
+height = 480
+fps = 30
+# TUNE. IR feeds are flat grey; this lifts them into something the MediaPipe
+# models recognise. Turn off for a normal RGB webcam in a lit room.
+ir_boost = true
+clahe_clip = 3.0
+gamma = 0.75
+# Mirror the image so moving your right hand moves the right side of the frame.
+flip_horizontal = true
+
+[tracking]
+hands = true
+pose = true
+segmentation = true          # needed for the virus effect and the body gate
+max_hands = 2
+hand_confidence = 0.5
+pose_confidence = 0.5
+# TUNE. Lower min_cutoff = smoother but laggier. If landmarks shiver when you
+# hold still, lower it. If fast moves feel like they drag, raise it.
+smooth_min_cutoff = 1.2
+smooth_beta = 0.03
+
+[display]
+width = 1280
+height = 720
+monitor = 0                  # 0 is usually the laptop; the projector is 1
+fullscreen = false
+vsync = true
+# TUNE. Front-projection onto a body: this masks the output to the performer's
+# silhouette so the projector stops lighting the room behind them.
+body_gate = false
+body_gate_feather = 0.02
+
+# Effect 1: static portal between thumb and index finger.
+[portal]
+enabled = true
+# TUNE. Thumb-index distance in HAND SPANS, not screen fraction, so the gesture
+# reads the same wherever the performer stands. ~0.2 touching, ~1.4 spread.
+open_min = 0.45
+open_max = 1.25
+radius_scale = 0.55
+# TUNE. 1.0 is the literal fingertip gap, which is small on a wall. 2-3 reads better.
+size_scale = 2.2
+noise_scale = 220.0
+aberration = 0.006
+rim = 0.9
+gain = 1.0
+
+# Effect 2: fixed ring the performer reaches an arm through.
+[ring]
+enabled = true
+center_x = 0.5
+center_y = 0.45
+radius = 0.17
+thickness = 0.012
+burst_particles = 260
+burst_cooldown = 0.45
+gain = 1.0
+
+# Effect 3: screen crack on a fast swipe.
+[crack]
+enabled = true
+# TUNE, first night. Hand spans per second. A deliberate swipe runs 12-25;
+# ordinary dancing sits under 6. Adjust live with [ and ] and read the value
+# off the diagnostic window, then write the number you settled on here.
+speed_trigger = 9.0
+cooldown = 0.55
+max_impacts = 8
+shards = 9
+growth = 3.2
+max_length = 0.30
+decay = 0.988                # per frame. Lower = cracks fade faster.
+gain = 1.0
+
+# Effect 4: infection spreading across the silhouette from a touch point.
+[virus]
+enabled = true
+# feed/kill are the whole character of the pattern. Small changes matter a lot:
+#   0.037 / 0.060  spreading blobs that divide      (default)
+#   0.030 / 0.062  thin branching coral
+#   0.055 / 0.062  restless shifting cells
+feed = 0.037
+kill = 0.060
+diffuse_a = 0.20
+diffuse_b = 0.10
+substeps = 6                 # growth speed. Costs GPU time linearly.
+resolution_scale = 0.5
+heal = 1.0                   # 1.0 never recedes; 0.9995 heals over ~30 s
+# TUNE. Fingertip-to-torso distance in hand spans, and how long it must be held.
+contact_distance = 0.35
+contact_dwell = 0.30
+seed_radius = 0.02
+gain = 1.0
+
+# Whole-frame treatment, driven by how hard the performer is moving.
+[glitch]
+enabled = true
+block_amount = 0.35
+rgb_split = 0.004
+scanline = 0.12
+vignette = 0.35
+dither = 0.012
+energy_gain = 1.0
+
+# Optional: stream landmarks to TouchDesigner or anything else speaking OSC.
+[osc]
+enabled = false
+host = "127.0.0.1"
+port = 7000
