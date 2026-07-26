@@ -1,0 +1,16 @@
+# Install with:  pip install -r requirements.txt
+#
+# Use opencv-python, NOT opencv-python-headless: the diagnostic window and the
+# recorder both need cv2.imshow, which the headless build omits.
+
+numpy>=1.24
+opencv-python>=4.8
+mediapipe>=0.10.20
+moderngl>=5.8
+glfw>=2.6
+
+# Verified against numpy 2.4.6, opencv 5.0.0, mediapipe 0.10.35, moderngl 5.12.0,
+# glfw 2.10.2 on Python 3.11. Python 3.10-3.12 are all fine; mediapipe wheels
+# lag new Python releases by a few months, so 3.13 may not have one yet.
+#
+# No OSC library: pfx/osc_out.py encodes packets directly.
